@@ -1,0 +1,169 @@
+-- ============================================================================
+-- 1. TABLES PRINCIPALES (SANS DÉPENDANCES EXTERNES)
+-- ============================================================================
+
+CREATE TABLE super_admins (
+    id BIGSERIAL PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE clients (
+    id BIGSERIAL PRIMARY KEY,
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    telephone VARCHAR(30),
+    adresse TEXT,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ============================================================================
+-- 2. TABLES D'ADMINISTRATION ET VENDEURS
+-- ============================================================================
+
+-- Un super-admin ajoute un ou plusieurs admins
+CREATE TABLE admins (
+    id BIGSERIAL PRIMARY KEY,
+    super_admin_id BIGINT NOT NULL,
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_admins_super_admin
+        FOREIGN KEY (super_admin_id) 
+        REFERENCES super_admins(id) 
+        ON DELETE RESTRICT
+);
+
+-- Un super-admin OU un admin ajoute un ou plusieurs vendeurs
+CREATE TABLE vendeurs (
+    id BIGSERIAL PRIMARY KEY,
+    super_admin_id BIGINT NULL,
+    admin_id BIGINT NULL,
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    nom_boutique VARCHAR(150) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    telephone VARCHAR(30),
+    mot_de_passe VARCHAR(255) NOT NULL,
+    est_verifie BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_vendeurs_super_admin
+        FOREIGN KEY (super_admin_id) 
+        REFERENCES super_admins(id) 
+        ON DELETE SET NULL,
+    CONSTRAINT fk_vendeurs_admin
+        FOREIGN KEY (admin_id) 
+        REFERENCES admins(id) 
+        ON DELETE SET NULL,
+    -- Garantit qu'un vendeur est ajouté par UN seul créateur (soit un super_admin, soit un admin)
+    CONSTRAINT chk_vendeur_createur_unique 
+        CHECK (
+            (super_admin_id IS NOT NULL AND admin_id IS NULL) OR 
+            (super_admin_id IS NULL AND admin_id IS NOT NULL)
+        )
+);
+
+-- ============================================================================
+-- 3. PRODUITS, ACHATS ET ACTIVITÉ CLIENT
+-- ============================================================================
+
+-- Un vendeur vend un ou plusieurs produits
+CREATE TABLE produits (
+    id BIGSERIAL PRIMARY KEY,
+    vendeur_id BIGINT NOT NULL,
+    nom VARCHAR(200) NOT NULL,
+    description TEXT,
+    prix NUMERIC(12, 2) NOT NULL CHECK (prix >= 0),
+    stock INT NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    image_url TEXT,
+    statut VARCHAR(30) DEFAULT 'actif',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_produits_vendeur
+        FOREIGN KEY (vendeur_id) 
+        REFERENCES vendeurs(id) 
+        ON DELETE CASCADE
+);
+
+-- Un client achète un ou plusieurs produits
+CREATE TABLE achats (
+    id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL,
+    produit_id BIGINT NOT NULL,
+    quantite INT NOT NULL DEFAULT 1 CHECK (quantite > 0),
+    prix_unitaire NUMERIC(12, 2) NOT NULL,
+    statut_paiement VARCHAR(50) DEFAULT 'en_attente',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_achats_client
+        FOREIGN KEY (client_id) 
+        REFERENCES clients(id) 
+        ON DELETE CASCADE,
+    CONSTRAINT fk_achats_produit
+        FOREIGN KEY (produit_id) 
+        REFERENCES produits(id) 
+        ON DELETE RESTRICT
+);
+
+-- Un ou plusieurs produits peuvent être dans les favoris de clients
+CREATE TABLE favoris (
+    id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL,
+    produit_id BIGINT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_favoris_client
+        FOREIGN KEY (client_id) 
+        REFERENCES clients(id) 
+        ON DELETE CASCADE,
+    CONSTRAINT fk_favoris_produit
+        FOREIGN KEY (produit_id) 
+        REFERENCES produits(id) 
+        ON DELETE CASCADE,
+    CONSTRAINT uq_client_produit_favori UNIQUE (client_id, produit_id)
+);
+
+-- Un ou plusieurs produits peuvent être dans l'historique d'un client
+CREATE TABLE historique (
+    id BIGSERIAL PRIMARY KEY,
+    client_id BIGINT NOT NULL,
+    produit_id BIGINT NOT NULL,
+    consulte_le TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_historique_client
+        FOREIGN KEY (client_id) 
+        REFERENCES clients(id) 
+        ON DELETE CASCADE,
+    CONSTRAINT fk_historique_produit
+        FOREIGN KEY (produit_id) 
+        REFERENCES produits(id) 
+        ON DELETE CASCADE
+);
+
+-- ============================================================================
+-- 4. INDEX POUR LES PERFORMANCES
+-- ============================================================================
+
+CREATE INDEX idx_admins_super_admin_id ON admins(super_admin_id);
+CREATE INDEX idx_vendeurs_super_admin_id ON vendeurs(super_admin_id);
+CREATE INDEX idx_vendeurs_admin_id ON vendeurs(admin_id);
+CREATE INDEX idx_produits_vendeur_id ON produits(vendeur_id);
+CREATE INDEX idx_achats_client_id ON achats(client_id);
+CREATE INDEX idx_achats_produit_id ON achats(produit_id);
+CREATE INDEX idx_favoris_client_id ON favoris(client_id);
+CREATE INDEX idx_historique_client_id ON historique(client_id);
