@@ -1,7 +1,5 @@
 <?php
 
-// Gestion des Vendeurs par Super Admin ou Admin
-
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
@@ -9,6 +7,7 @@ use App\Models\Admin;
 use App\Models\SuperAdmin;
 use App\Models\Vendeur;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
 class VendeurController extends Controller
@@ -47,7 +46,6 @@ class VendeurController extends Controller
             'est_verifie' => 'nullable|boolean',
         ]);
 
-        // Respecte strictement la contrainte CHECK chk_vendeur_createur_unique
         $vendeur = Vendeur::create([
             'super_admin_id' => $isSuperAdmin ? $user->id : null,
             'admin_id' => $isAdmin ? $user->id : null,
@@ -64,5 +62,19 @@ class VendeurController extends Controller
             'message' => 'Vendeur créé avec succès.',
             'vendeur' => $vendeur,
         ], 201);
+    }
+
+    public function destroy(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!($user instanceof SuperAdmin) && !($user instanceof Admin)) {
+            return response()->json(['message' => 'Action réservée au Super Admin ou à l’Admin.'], 403);
+        }
+
+        $vendeur = Vendeur::findOrFail($id);
+        $vendeur->delete();
+        Cache::forget('catalogue_public');
+
+        return response()->json(['message' => 'Vendeur supprimé avec succès.']);
     }
 }

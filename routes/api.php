@@ -48,4 +48,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/client/historique', [ClientActionController::class, 'monHistorique']);
     Route::post('/client/historique/{produitId}', [ClientActionController::class, 'ajouterHistorique']);
+
+    // Gestion des Vendeurs (Super Admin & Admin)
+    Route::get('/vendeurs', [VendeurController::class, 'index']);
+    Route::post('/vendeurs', [VendeurController::class, 'store']);
+    Route::delete('/vendeurs/{id}', [VendeurController::class, 'destroy']);
+
+    // Gestion des Produits (Admin/SuperAdmin + Vendeur connecté)
+    Route::get('/admin/produits', [ProduitController::class, 'allProduitsAdmin']);
+    Route::get('/vendeur/produits', [ProduitController::class, 'mesProduits']);
+    Route::post('/produits', [ProduitController::class, 'store']);
+    Route::put('/produits/{id}', [ProduitController::class, 'update']);
+    Route::delete('/produits/{id}', [ProduitController::class, 'destroy']);
 });

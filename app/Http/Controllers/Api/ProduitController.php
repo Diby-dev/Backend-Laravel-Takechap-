@@ -1,27 +1,51 @@
 <?php
 
-// Catalogue public + CRUD Vendeur
-
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\Produit;
+use App\Models\SuperAdmin;
 use App\Models\Vendeur;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 class ProduitController extends Controller
 {
-    // Catalogue public (accessible à tous)
     public function index(Request $request)
     {
-        $query = Produit::with('vendeur:id,nom_boutique,est_verifie')
-            ->where('statut', 'actif');
-
         if ($request->filled('search')) {
-            $query->where('nom', 'ILIKE', '%' . $request->search . '%');
+            return response()->json(
+                Produit::with('vendeur:id,nom_boutique,est_verifie')
+                    ->where('statut', 'actif')
+                    ->where('nom', 'ILIKE', '%' . $request->search . '%')
+                    ->latest()
+                    ->get()
+            );
         }
 
-        return response()->json($query->latest()->get());
+        $produits = Cache::remember('catalogue_public', 30, function () {
+            return Produit::with('vendeur:id,nom_boutique,est_verifie')
+                ->where('statut', 'actif')
+                ->latest()
+                ->get();
+        });
+
+        return response()->json($produits);
+    }
+
+    // Liste complète des produits pour Super Admin et Admin
+    public function allProduitsAdmin(Request $request)
+    {
+        $user = $request->user();
+        if (!($user instanceof SuperAdmin) && !($user instanceof Admin)) {
+            return response()->json(['message' => 'Accès réservé aux administrateurs.'], 403);
+        }
+
+        return response()->json(
+            Produit::with('vendeur:id,nom_boutique,nom,prenom')->latest()->get()
+        );
     }
 
     public function show($id)
@@ -30,7 +54,6 @@ class ProduitController extends Controller
         return response()->json($produit);
     }
 
-    // Produits du vendeur connecté
     public function mesProduits(Request $request)
     {
         $user = $request->user();
@@ -41,7 +64,6 @@ class ProduitController extends Controller
         return response()->json($user->produits()->latest()->get());
     }
 
-    // Ajouter un produit (Vendeur connecté)
     public function store(Request $request)
     {
         $user = $request->user();
@@ -54,18 +76,28 @@ class ProduitController extends Controller
             'description' => 'nullable|string',
             'prix' => 'required|numeric|min:0',
             'stock' => 'required|integer|min:0',
-            'image_url' => 'nullable|string',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image_url' => 'nullable|url',
             'statut' => 'nullable|in:actif,rupture,archive',
         ]);
+
+        $imageUrl = $validated['image_url'] ?? null;
+
+        if ($request->hasFile('image')) {
+            $path = $request->file('image')->store('produits', 's3');
+            $imageUrl = Storage::disk('s3')->url($path);
+        }
 
         $produit = $user->produits()->create([
             'nom' => $validated['nom'],
             'description' => $validated['description'] ?? null,
             'prix' => $validated['prix'],
             'stock' => $validated['stock'],
-            'image_url' => $validated['image_url'] ?? null,
+            'image_url' => $imageUrl,
             'statut' => $validated['statut'] ?? 'actif',
         ]);
+
+        Cache::forget('catalogue_public');
 
         return response()->json([
             'message' => 'Produit ajouté avec succès.',
@@ -78,7 +110,10 @@ class ProduitController extends Controller
         $user = $request->user();
         $produit = Produit::findOrFail($id);
 
-        if (!($user instanceof Vendeur) || $produit->vendeur_id !== $user->id) {
+        $isAdminOrSuper = ($user instanceof SuperAdmin) || ($user instanceof Admin);
+        $isOwnerVendeur = ($user instanceof Vendeur) && ($produit->vendeur_id === $user->id);
+
+        if (!$isAdminOrSuper && !$isOwnerVendeur) {
             return response()->json(['message' => 'Action non autorisée sur ce produit.'], 403);
         }
 
@@ -87,14 +122,26 @@ class ProduitController extends Controller
             'description' => 'nullable|string',
             'prix' => 'sometimes|numeric|min:0',
             'stock' => 'sometimes|integer|min:0',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
             'image_url' => 'nullable|string',
             'statut' => 'sometimes|in:actif,rupture,archive',
         ]);
 
+        if ($request->hasFile('image')) {
+            // Supprime l'ancienne image du bucket s'il y en avait une
+            if ($produit->image_url && str_contains($produit->image_url, '/produits/')) {
+                $oldPath = 'produits/' . basename(parse_url($produit->image_url, PHP_URL_PATH));
+                Storage::disk('s3')->delete($oldPath);
+            }
+            $path = $request->file('image')->store('produits', 's3');
+            $validated['image_url'] = Storage::disk('s3')->url($path);
+        }
+
         $produit->update($validated);
+        Cache::forget('catalogue_public');
 
         return response()->json([
-            'message' => 'Produit mis à jour.',
+            'message' => 'Produit mis à jour avec succès.',
             'produit' => $produit,
         ]);
     }
@@ -104,11 +151,20 @@ class ProduitController extends Controller
         $user = $request->user();
         $produit = Produit::findOrFail($id);
 
-        if (!($user instanceof Vendeur) || $produit->vendeur_id !== $user->id) {
+        $isAdminOrSuper = ($user instanceof SuperAdmin) || ($user instanceof Admin);
+        $isOwnerVendeur = ($user instanceof Vendeur) && ($produit->vendeur_id === $user->id);
+
+        if (!$isAdminOrSuper && !$isOwnerVendeur) {
             return response()->json(['message' => 'Action non autorisée sur ce produit.'], 403);
         }
 
+        if ($produit->image_url && str_contains($produit->image_url, '/produits/')) {
+            $relativePath = 'produits/' . basename(parse_url($produit->image_url, PHP_URL_PATH));
+            Storage::disk('s3')->delete($relativePath);
+        }
+
         $produit->delete();
+        Cache::forget('catalogue_public');
 
         return response()->json(['message' => 'Produit supprimé.']);
     }
