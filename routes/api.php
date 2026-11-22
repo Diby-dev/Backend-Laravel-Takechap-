@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientActionController;
 use App\Http\Controllers\Api\ProduitController;
 use App\Http\Controllers\Api\VendeurController;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 // ============================================================================
@@ -24,6 +25,88 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
+    // Vue globale Dashboard Admin & Superadmin
+    Route::get('/admin/dashboard', function () {
+        $superadmins = DB::table('super_admins')
+            ->select('id', 'nom', 'prenom', 'email', 'created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $admins = DB::table('admins')
+            ->select('id', 'super_admin_id', 'nom', 'prenom', 'email', 'created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $vendeurs = DB::table('vendeurs')
+            ->select(
+                'id',
+                'super_admin_id',
+                'admin_id',
+                'nom',
+                'prenom',
+                'nom_boutique',
+                'email',
+                'telephone',
+                'est_verifie',
+                'created_at'
+            )
+            ->orderByDesc('id')
+            ->get();
+
+        $boutiques = $vendeurs->map(function ($v) {
+            return [
+                'id' => $v->id,
+                'nom_boutique' => $v->nom_boutique,
+                'est_verifie' => (bool) $v->est_verifie,
+                'vendeur_nom' => trim(($v->prenom ?? '') . ' ' . ($v->nom ?? '')),
+                'vendeur_email' => $v->email,
+                'telephone' => $v->telephone,
+            ];
+        })->values();
+
+        $produits = DB::table('produits')
+            ->leftJoin('vendeurs', 'produits.vendeur_id', '=', 'vendeurs.id')
+            ->select(
+                'produits.id',
+                'produits.vendeur_id',
+                'produits.nom',
+                'produits.description',
+                'produits.prix',
+                'produits.stock',
+                'produits.image_url',
+                'produits.statut',
+                'vendeurs.nom_boutique',
+                'vendeurs.est_verifie'
+            )
+            ->orderByDesc('produits.id')
+            ->get()
+            ->map(function ($p) {
+                return [
+                    'id' => $p->id,
+                    'vendeur_id' => $p->vendeur_id,
+                    'nom' => $p->nom,
+                    'description' => $p->description,
+                    'prix' => $p->prix,
+                    'stock' => $p->stock,
+                    'image_url' => $p->image_url,
+                    'statut' => $p->statut,
+                    'vendeur' => [
+                        'id' => $p->vendeur_id,
+                        'nom_boutique' => $p->nom_boutique,
+                        'est_verifie' => (bool) $p->est_verifie,
+                    ],
+                ];
+            })->values();
+
+        return response()->json([
+            'superadmins' => $superadmins,
+            'admins' => $admins,
+            'vendeurs' => $vendeurs,
+            'boutiques' => $boutiques,
+            'produits' => $produits,
+        ]);
+    });
+
     // Gestion des Admins (Super Admin uniquement)
     Route::get('/admins', [AdminController::class, 'index']);
     Route::post('/admins', [AdminController::class, 'store']);
@@ -32,8 +115,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Gestion des Vendeurs (Super Admin & Admin)
     Route::get('/vendeurs', [VendeurController::class, 'index']);
     Route::post('/vendeurs', [VendeurController::class, 'store']);
+    Route::delete('/vendeurs/{id}', [VendeurController::class, 'destroy']);
 
-    // Gestion des Produits (Vendeur connecté)
+    // Gestion des Produits (Admin/SuperAdmin + Vendeur connecté)
+    Route::get('/admin/produits', [ProduitController::class, 'allProduitsAdmin']);
     Route::get('/vendeur/produits', [ProduitController::class, 'mesProduits']);
     Route::post('/produits', [ProduitController::class, 'store']);
     Route::put('/produits/{id}', [ProduitController::class, 'update']);
@@ -48,16 +133,4 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/client/historique', [ClientActionController::class, 'monHistorique']);
     Route::post('/client/historique/{produitId}', [ClientActionController::class, 'ajouterHistorique']);
-
-    // Gestion des Vendeurs (Super Admin & Admin)
-    Route::get('/vendeurs', [VendeurController::class, 'index']);
-    Route::post('/vendeurs', [VendeurController::class, 'store']);
-    Route::delete('/vendeurs/{id}', [VendeurController::class, 'destroy']);
-
-    // Gestion des Produits (Admin/SuperAdmin + Vendeur connecté)
-    Route::get('/admin/produits', [ProduitController::class, 'allProduitsAdmin']);
-    Route::get('/vendeur/produits', [ProduitController::class, 'mesProduits']);
-    Route::post('/produits', [ProduitController::class, 'store']);
-    Route::put('/produits/{id}', [ProduitController::class, 'update']);
-    Route::delete('/produits/{id}', [ProduitController::class, 'destroy']);
 });
