@@ -11,6 +11,7 @@ class Produit extends Model
     protected $fillable = [
         'vendeur_id',
         'nom',
+        'type',
         'description',
         'prix',
         'stock',

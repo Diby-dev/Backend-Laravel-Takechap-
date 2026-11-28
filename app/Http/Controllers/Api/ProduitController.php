@@ -72,13 +72,14 @@ class ProduitController extends Controller
         }
 
         $validated = $request->validate([
-            'nom' => 'required|string|max:200',
+            'nom'         => 'required|string|max:200',
+            'type'        => 'required|string|max:100',
             'description' => 'nullable|string',
-            'prix' => 'required|numeric|min:0',
-            'stock' => 'required|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
-            'image_url' => 'nullable|url',
-            'statut' => 'nullable|in:actif,rupture,archive',
+            'prix'        => 'required|numeric|min:0',
+            'stock'       => 'required|integer|min:0',
+            'image'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image_url'   => 'nullable|string|max:2048',
+            'statut'      => 'nullable|in:actif,rupture,archive',
         ]);
 
         $imageUrl = $validated['image_url'] ?? null;
@@ -89,12 +90,13 @@ class ProduitController extends Controller
         }
 
         $produit = $user->produits()->create([
-            'nom' => $validated['nom'],
+            'nom'         => $validated['nom'],
+            'type'        => $validated['type'],
             'description' => $validated['description'] ?? null,
-            'prix' => $validated['prix'],
-            'stock' => $validated['stock'],
-            'image_url' => $imageUrl,
-            'statut' => $validated['statut'] ?? 'actif',
+            'prix'        => $validated['prix'],
+            'stock'       => $validated['stock'],
+            'image_url'   => $imageUrl,
+            'statut'      => $validated['statut'] ?? 'actif',
         ]);
 
         Cache::forget('catalogue_public');
@@ -118,13 +120,14 @@ class ProduitController extends Controller
         }
 
         $validated = $request->validate([
-            'nom' => 'sometimes|string|max:200',
+            'nom'         => 'sometimes|string|max:200',
+            'type'        => 'sometimes|string|max:100',
             'description' => 'nullable|string',
-            'prix' => 'sometimes|numeric|min:0',
-            'stock' => 'sometimes|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
-            'image_url' => 'nullable|string',
-            'statut' => 'sometimes|in:actif,rupture,archive',
+            'prix'        => 'sometimes|numeric|min:0',
+            'stock'       => 'sometimes|integer|min:0',
+            'image'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image_url'   => 'nullable|string|max:2048',
+            'statut'      => 'sometimes|in:actif,rupture,archive',
         ]);
 
         if ($request->hasFile('image')) {
