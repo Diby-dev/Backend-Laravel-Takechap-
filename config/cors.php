@@ -19,7 +19,11 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['http://takechapteste1.vercel.app', 'http://127.0.0.1:5173'],
+    'allowed_origins' => [
+        'https://takechapteste1.vercel.app',
+        'http://127.0.0.1:5173',
+        'http://localhost:5173',
+    ],
 
     'allowed_origins_patterns' => [],
 
