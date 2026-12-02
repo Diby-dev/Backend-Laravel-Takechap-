@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientActionController;
 use App\Http\Controllers\Api\ProduitController;
 use App\Http\Controllers\Api\VendeurController;
+use App\Models\Admin;
+use App\Models\SuperAdmin;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -26,7 +29,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Vue globale Dashboard Admin & Superadmin
-    Route::get('/admin/dashboard', function () {
+    Route::get('/admin/dashboard', function (Request $request) {
+        $user = $request->user();
+        if (!($user instanceof SuperAdmin) && !($user instanceof Admin)) {
+            return response()->json(['message' => 'Accès réservé aux administrateurs.'], 403);
+        }
+
         $superadmins = DB::table('super_admins')
             ->select('id', 'nom', 'prenom', 'email', 'created_at')
             ->orderByDesc('id')
