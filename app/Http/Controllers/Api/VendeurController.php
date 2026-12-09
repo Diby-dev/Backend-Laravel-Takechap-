@@ -74,6 +74,7 @@ class VendeurController extends Controller
         $vendeur = Vendeur::findOrFail($id);
         $vendeur->delete();
         Cache::forget('catalogue_public');
+        Cache::forget('sitemap_xml');
 
         return response()->json(['message' => 'Vendeur supprimé avec succès.']);
     }

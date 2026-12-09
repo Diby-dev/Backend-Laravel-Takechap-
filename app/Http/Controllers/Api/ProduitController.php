@@ -35,6 +35,67 @@ class ProduitController extends Controller
         return response()->json($produits);
     }
 
+    public function sitemap()
+    {
+        $frontendUrl = rtrim(env('FRONTEND_URL', 'https://takechaptest1.vercel.app'), '/');
+
+        $xml = Cache::remember('sitemap_xml', 600, function () use ($frontendUrl) {
+            $produits = Produit::where('statut', 'actif')
+                ->select('id', 'updated_at')
+                ->latest('updated_at')
+                ->get();
+
+            $urls = [
+                [
+                    'loc' => "{$frontendUrl}/",
+                    'lastmod' => now()->toAtomString(),
+                    'changefreq' => 'daily',
+                    'priority' => '1.0',
+                ],
+                [
+                    'loc' => "{$frontendUrl}/vendeur-inscription",
+                    'lastmod' => null,
+                    'changefreq' => 'monthly',
+                    'priority' => '0.7',
+                ],
+            ];
+
+            foreach ($produits as $produit) {
+                $urls[] = [
+                    'loc' => "{$frontendUrl}/produit/{$produit->id}",
+                    'lastmod' => $produit->updated_at?->toAtomString(),
+                    'changefreq' => 'daily',
+                    'priority' => '0.8',
+                ];
+            }
+
+            $lines = [
+                '<?xml version="1.0" encoding="UTF-8"?>',
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+            ];
+
+            foreach ($urls as $item) {
+                $loc = htmlspecialchars($item['loc'], ENT_XML1, 'UTF-8');
+                $lines[] = '  <url>';
+                $lines[] = "    <loc>{$loc}</loc>";
+                if (!empty($item['lastmod'])) {
+                    $lastmod = htmlspecialchars($item['lastmod'], ENT_XML1, 'UTF-8');
+                    $lines[] = "    <lastmod>{$lastmod}</lastmod>";
+                }
+                $lines[] = "    <changefreq>{$item['changefreq']}</changefreq>";
+                $lines[] = "    <priority>{$item['priority']}</priority>";
+                $lines[] = '  </url>';
+            }
+
+            $lines[] = '</urlset>';
+
+            return implode("\n", $lines);
+        });
+
+        return response($xml, 200)
+            ->header('Content-Type', 'application/xml; charset=UTF-8');
+    }
+
     // Liste complète des produits pour Super Admin et Admin
     public function allProduitsAdmin(Request $request)
     {
@@ -100,6 +161,7 @@ class ProduitController extends Controller
         ]);
 
         Cache::forget('catalogue_public');
+        Cache::forget('sitemap_xml');
 
         return response()->json([
             'message' => 'Produit ajouté avec succès.',
@@ -142,6 +204,7 @@ class ProduitController extends Controller
 
         $produit->update($validated);
         Cache::forget('catalogue_public');
+        Cache::forget('sitemap_xml');
 
         return response()->json([
             'message' => 'Produit mis à jour avec succès.',
@@ -168,6 +231,7 @@ class ProduitController extends Controller
 
         $produit->delete();
         Cache::forget('catalogue_public');
+        Cache::forget('sitemap_xml');
 
         return response()->json(['message' => 'Produit supprimé.']);
     }
