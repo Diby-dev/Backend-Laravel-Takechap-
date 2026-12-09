@@ -19,6 +19,7 @@ Route::post('/login', [AuthController::class, 'login']);
 
 Route::get('/produits', [ProduitController::class, 'index']);
 Route::get('/produits/{id}', [ProduitController::class, 'show']);
+Route::get('/sitemap.xml', [ProduitController::class, 'sitemap']);
 
 // ============================================================================
 // ROUTES PROTÉGÉES (AUTHENTIFICATION SANCTUM REQUISE)
